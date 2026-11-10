@@ -1,7 +1,10 @@
 """Tests for GPConfigManager.get_config method."""
 
+from typing import Any
+
 import pytest
 from pathlib import Path
+from pydantic import model_validator
 
 from gpconfig.config import GPConfig
 from gpconfig.manager import GPConfigManager
@@ -33,6 +36,30 @@ class NamedWorkerConfig(GPConfig):
 
     name: str
     workers: int = 1
+
+
+class GatedMetadataConfig(GPConfig):
+    """quant-types pattern: before-validator rejects runtime metadata keys.
+
+    Reproduces the 0.6.0 regression reported in
+    dev_docs/gpconfig-narrow-name-injection.md: the loader injected `name`
+    into the constructor payload, so this gate fired on loader-injected data
+    and every file load raised ConfigValidationError.
+    """
+
+    threshold: float = 0.5
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_runtime_metadata_keys(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            offending = {"name", "cfg_file_path", "readonly"}.intersection(data)
+            if offending:
+                raise ValueError(
+                    "runtime metadata keys are assigned by the loader and "
+                    f"must not be supplied directly: {sorted(offending)}"
+                )
+        return data
 
 
 @pytest.fixture
@@ -192,7 +219,9 @@ class TestGetConfigFolderDetection:
 class TestLoadNameInjection:
     """_load_config injects the file stem as name before validation.
 
-    Locked in by dev_docs/gpconfig-save-minimal-fields.md (proposal 2a):
+    Locked in by dev_docs/gpconfig-save-minimal-fields.md (proposal 2a),
+    narrowed by dev_docs/gpconfig-narrow-name-injection.md (plan A) to
+    required-name subclasses only:
     subclasses may redeclare `name` as required, but validation runs before
     the post-construction stem backfill — a YAML without a name key (which
     save() always produces, since name is metadata excluded from the dump)
@@ -231,3 +260,49 @@ class TestLoadNameInjection:
 
         assert config.name == "dataloader"
         assert config.workers == 2
+
+
+class TestOptionalNamePayloadNeutrality:
+    """Optional-name classes load with an untouched constructor payload.
+
+    Locked in by dev_docs/gpconfig-narrow-name-injection.md (plan A): the
+    pre-construction `name` injection is narrowed to subclasses that redeclare
+    `name` as required. For optional-name classes `name` is loader-assigned
+    metadata supplied after construction — the payload stays neutral so
+    before-validators can gate runtime metadata keys.
+    """
+
+    def test_gated_config_loads_from_yaml_without_name(self, tmp_path: Path):
+        """A before-validator rejecting `name` in the payload no longer fires.
+
+        0.6.0 injected the stem into the payload, so this exact load raised
+        ConfigValidationError with the injected `'name': '<stem>'` as the
+        offending key — nobody hand-wrote it.
+        """
+        (tmp_path / "global_env.yaml").write_text("version: 1.0\n")
+        (tmp_path / "gated.yaml").write_text("threshold: 0.75\n")
+
+        manager = GPConfigManager("testproject", cfg_folder=tmp_path)
+        config = manager.get_config("gated", GatedMetadataConfig)
+
+        assert config.threshold == 0.75
+        assert config.name == "gated"
+
+    def test_optional_name_comes_only_from_backfill(self, tmp_path: Path):
+        """Optional-name load: YAML keys plus loader metadata in fields_set.
+
+        With injection narrowed, `name` reaches the model only via the
+        post-construction backfill assignment — which Pydantic v2 still
+        records in model_fields_set (exactly as 0.5.x did). The payload
+        stays neutral; fields_set = YAML keys + loader's two metadata
+        assignments.
+        """
+        (tmp_path / "global_env.yaml").write_text("version: 1.0\n")
+        (tmp_path / "plain.yaml").write_text("host: localhost\n")
+
+        manager = GPConfigManager("testproject", cfg_folder=tmp_path)
+        config = manager.get_config("plain", DatabaseConfig)
+
+        assert config.host == "localhost"
+        assert config.name == "plain"
+        assert config.model_fields_set == {"host", "name", "cfg_file_path"}
