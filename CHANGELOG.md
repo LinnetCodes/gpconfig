@@ -181,7 +181,9 @@ and documentation completeness. See the sections below for details.
 - Documented the read-only `global_env` contract (`MappingProxyType`, mutation errors, `dict(...)` copy) in both EN and ZH manager references.
 - Documented the `default_cfg_path` folder-path contract and `__init_subclass__` fail-early validation in both EN and ZH GPConfig references.
 
-[Unreleased]: https://github.com/LinnetCodes/gpconfig/compare/version-0.5.1...HEAD
+[Unreleased]: https://github.com/LinnetCodes/gpconfig/compare/version-0.6.1...HEAD
+[0.6.1]: https://github.com/LinnetCodes/gpconfig/compare/version-0.6.0...version-0.6.1
+[0.6.0]: https://github.com/LinnetCodes/gpconfig/compare/version-0.5.1...version-0.6.0
 [0.5.1]: https://github.com/LinnetCodes/gpconfig/compare/version-0.5.0...version-0.5.1
 [0.5.0]: https://github.com/LinnetCodes/gpconfig/compare/version-0.4.0...version-0.5.0
 [0.4.0]: https://github.com/LinnetCodes/gpconfig/compare/version-0.3.5...version-0.4.0

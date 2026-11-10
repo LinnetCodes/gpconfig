@@ -62,6 +62,17 @@ class GatedMetadataConfig(GPConfig):
         return data
 
 
+class OwnDefaultNameConfig(GPConfig):
+    """Redeclares `name` with its own optional default (third case).
+
+    Not required, not the inherited base default — `is_required()` must
+    still return False so the loader keeps the payload neutral.
+    """
+
+    name: str = "svc"
+    host: str = "localhost"
+
+
 @pytest.fixture
 def manager_with_configs(tmp_path: Path) -> GPConfigManager:
     """Create a manager with a populated config folder."""
@@ -306,3 +317,20 @@ class TestOptionalNamePayloadNeutrality:
         assert config.host == "localhost"
         assert config.name == "plain"
         assert config.model_fields_set == {"host", "name", "cfg_file_path"}
+
+    def test_redeclared_optional_name_gets_backfill_only(self, tmp_path: Path):
+        """A subclass redeclaring `name` with its own default is not injected.
+
+        `is_required()` is False for a redeclared-optional `name`, so the
+        payload stays neutral (stem arrives via the post-construction
+        backfill) — guards the detection predicate against a future refactor
+        that checks inheritance shape instead of requiredness.
+        """
+        (tmp_path / "global_env.yaml").write_text("version: 1.0\n")
+        (tmp_path / "service.yaml").write_text("host: localhost\n")
+
+        manager = GPConfigManager("testproject", cfg_folder=tmp_path)
+        config = manager.get_config("service", OwnDefaultNameConfig)
+
+        assert config.host == "localhost"
+        assert config.name == "service"
