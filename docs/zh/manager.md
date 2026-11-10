@@ -374,7 +374,7 @@ def get_config(
 - 如果路径指向特定键，返回该键的值
 - 否则返回原始字典
 
-**加载行为 —— `name` 注入：** 文件中的每一个 YAML 键（剥离 `cfg_class_name` ClassVar 之后）都会传给配置类构造器，并被记为"显式设置"（`model_fields_set`）。若文件没有 `name` 键，则在构造前注入文件 stem——因此把 `name` 重声明为**必填**业务字段（无默认值）的子类也能加载省略了 `name` 的最小字段文件。构造完成后，`config.name` 总会被文件 stem 覆盖：无论 YAML 中是否有显式 `name` 键，文件名始终是 `name` 的单一事实源。
+> **加载行为 —— `name` 注入：** 文件中的每一个 YAML 键（剥离 `cfg_class_name` ClassVar 之后）都会传给配置类构造器，并被记为"显式设置"（`model_fields_set`）。`name` 是双角色字段：加载侧它是派生元数据（恒为文件 stem——`save()` 永不写出），保存侧它是输入（文件以 `{config.name}.yaml` 命名）。对继承基类可选默认值（`name: str = ""`）的类，加载器保持构造载荷中立——`name` 在构造**之后**赋值，因此 before 校验器可以安全地拒绝载荷中的运行时元数据键。仅当子类把 `name` 重声明为**必填**业务字段（无默认值）时，加载器才在构造前注入文件 stem，使此类子类能加载省略 `name` 的最小字段文件（注入的 name 与显式 YAML 键一样落入 `model_fields_set`）。构造完成后，`config.name` 总会被文件 stem 覆盖：无论 YAML 中是否有显式 `name` 键，文件名始终是 `name` 的单一事实源。
 
 #### 文件夹与文件同名冲突
 
