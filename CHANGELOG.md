@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-11-10
+
+**Narrowed the load-side `name` injection to required-name subclasses.** Fixes the regression
+reported in `dev_docs/gpconfig-narrow-name-injection.md`: 0.6.0 injected the file stem as `name`
+into the constructor payload for *every* config class, which broke subclasses whose
+before-validators reject runtime metadata keys in the payload (e.g. quant-types
+`ModelPortfolioConfig` / `AccountConfig` / `TradingScheduleConfig`) — every file load raised
+`ConfigValidationError` with the injected `'name': '<stem>'` as evidence.
+
+### Fixed
+- The stem injection now applies only when the subclass redeclares `name` as a required business
+  field (the injection's original motivation, e.g. gpmq `SubscriberConfig` — behaviour unchanged,
+  including the `model_fields_set` merge path). Classes that inherit the optional base default
+  (`name: str = ""`) get the stem via the post-construction backfill only, restoring the 0.5.x
+  payload-neutral constructor contract — before-validators no longer see `name` in the constructor
+  payload for such classes (the post-construction backfill still records the stem on the instance
+  via attribute assignment, as in every version since 0.4.0).
+
 ## [0.6.0] - 2026-10-26
 
 **Minimal-field save products and load-side `name` injection.** `GPConfig.save()` now writes only
