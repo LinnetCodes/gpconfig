@@ -593,6 +593,8 @@ manager.invalidate_cache("does.not.exist")
 
 `GPConfigManager` caches config objects in memory for the lifetime of the manager instance. Once a config file is loaded via `get_config`, subsequent calls return the cached object without re-reading the file from disk. This applies to **both** full-object access (`get_config("database")`) and key-path access (`get_config("database.port")`) — both populate the cache.
 
+One state is deliberately **never** cached: a file that declares a `cfg_class_name` whose class is **not yet registered**. The raw dict such a read returns is a timing-dependent degraded state, not a final one — once the class is registered (e.g. by importing the library that owns it), the next `get_config` call re-reads the file and promotes it to a `GPConfig` instance, on the same manager. Files without `cfg_class_name` (pure data) are final states and cache normally.
+
 This is a **snapshot** model: the in-memory cache does not automatically detect external changes to the config files.
 
 Saving a config does not leave the cache stale — no manual refresh is needed. The mechanism depends on which `save()` you call:

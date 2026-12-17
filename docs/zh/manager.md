@@ -583,6 +583,8 @@ manager.invalidate_cache("does.not.exist")
 
 `GPConfigManager` 在内存中缓存配置对象，缓存的生命周期与该 manager 实例一致。一旦通过 `get_config` 加载了配置文件，后续调用会直接返回缓存的对象，而不会重新从磁盘读取。这适用于**整对象访问**（`get_config("database")`）和键路径访问（`get_config("database.port")`）——两者都会填充缓存。
 
+有一种状态被刻意**不**缓存：声明了 `cfg_class_name` 但对应类**尚未注册**的文件。这类读取返回的裸 dict 是时序依赖的降级态，而非最终态——一旦该类被注册（例如拥有它的库被导入），同一个 manager 上的下一次 `get_config` 调用会重新读取文件并升格为 `GPConfig` 实例。不含 `cfg_class_name` 的文件（纯数据）是最终态，正常缓存。
+
 这是一种**快照（snapshot）**模型：内存中的缓存不会自动检测配置文件的外部更改。
 
 保存配置不会让缓存变旧，无需手动刷新。具体机制取决于调用哪个 `save()`：

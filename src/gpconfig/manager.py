@@ -645,7 +645,13 @@ class GPConfigManager:
         # so subsequent calls don't re-read disk. The cache stores heterogeneous
         # values: a GPConfig instance (when a config_cls is known/registered) or
         # the raw dict (when no config class applies). Key resolution below
-        # handles both.
+        # handles both. One state is deliberately NOT cached: a file that
+        # declares cfg_class_name whose class is not registered (yet) — that
+        # raw dict is a timing-dependent degraded state, not a final one, and
+        # freezing it would keep serving a dict even after the class is
+        # registered (e.g. by importing the owning library). See
+        # dev_docs/gpconfig-cached-raw-dict-before-class-registration.md.
+        pending: Optional[dict[str, Any]] = None
         if cache_key not in self._config_cache:
             raw_data = self._load_yaml_dict(file_path, path)
 
@@ -656,8 +662,15 @@ class GPConfigManager:
                     config_cls = self._config_classes[cfg_class_name]
 
             if config_cls is None:
-                # No config class found - cache the raw dict.
-                self._config_cache[cache_key] = raw_data
+                if raw_data.get("cfg_class_name"):
+                    # Declared class not registered (yet): serve the raw dict
+                    # for this call but leave the cache untouched, so the next
+                    # read — once the class is registered — re-reads and
+                    # promotes it to a GPConfig instance.
+                    pending = raw_data
+                else:
+                    # No config class found or declared - cache the raw dict.
+                    self._config_cache[cache_key] = raw_data
             else:
                 try:
                     # Remove cfg_class_name from data before passing to config
@@ -682,7 +695,7 @@ class GPConfigManager:
                         ),
                     ) from e
 
-        cached = self._config_cache[cache_key]
+        cached = pending if pending is not None else self._config_cache[cache_key]
 
         # Resolve the key (if any) against the cached value. A cached dict is
         # used directly; a cached config object is dumped to its dict form.
