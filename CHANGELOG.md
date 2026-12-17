@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-17
+
+**Declared-but-unregistered configs are no longer cached as raw dicts.** Fixes the defect
+reported in `dev_docs/gpconfig-cached-raw-dict-before-class-registration.md`: reading a file
+whose `cfg_class_name` was not yet registered froze its raw dict into the per-manager cache,
+so even after the class was registered (e.g. by importing the library that owns it), the same
+manager kept returning the stale dict for its entire lifetime — including for calls that
+passed `config_cls` explicitly, and via `get_object` / key-path access.
+
+### Fixed
+- `get_config` no longer caches the raw dict of a file that declares a truthy
+  `cfg_class_name` with no registered class: the dict is returned for that call (behaviour
+  unchanged), but the next read after `register_config_class()` re-reads the file and
+  promotes it to a `GPConfig` instance. Files without `cfg_class_name` (or with a falsy
+  value) are pure-data final states and cache exactly as before.
+
 ## [0.6.1] - 2026-11-10
 
 **Narrowed the load-side `name` injection to required-name subclasses.** Fixes the regression
