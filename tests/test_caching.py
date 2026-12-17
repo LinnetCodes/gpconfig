@@ -14,6 +14,7 @@ from typing import ClassVar
 import pytest
 
 from gpconfig.config import GPConfig
+from gpconfig.configurable import GPConfigurable
 from gpconfig.manager import GPConfigManager
 
 
@@ -37,6 +38,14 @@ class LateRegDomainConfig(GPConfig):
 
     cfg_class_name: ClassVar[str] = "TestLateRegDomainConfig"
     host: str = "localhost"
+
+
+class LateRegDomain(GPConfigurable):
+    """Configurable built from LateRegDomainConfig (late-registration pair)."""
+
+    def __init__(self, config: LateRegDomainConfig) -> None:
+        super().__init__(config)
+        self.host = config.host
 
 
 @pytest.fixture(autouse=True)
@@ -233,6 +242,13 @@ class TestPendingRegistration:
         (tmp_path / "domain.yaml").write_text(
             "cfg_class_name: TestLateRegDomainConfig\nhost: example.com\n"
         )
+        # Object-style config: get_object's route needs configured_class_name
+        # (keyed by the configurable class __name__, like all get_object yamls).
+        (tmp_path / "gateway.yaml").write_text(
+            "cfg_class_name: TestLateRegDomainConfig\n"
+            "configured_class_name: LateRegDomain\n"
+            "host: gateway.example.com\n"
+        )
         # Falsy cfg_class_name can never auto-resolve; pure-data semantics.
         (tmp_path / "empty_cls.yaml").write_text('cfg_class_name: ""\nalpha: 1\n')
         return tmp_path
@@ -315,3 +331,40 @@ class TestPendingRegistration:
         empty_key = str(mgr.cfg_folder / "empty_cls.yaml")
         assert empty_key in mgr._config_cache
         assert mgr.get_config("empty_cls") is value
+
+    def test_get_object_promotes_after_late_registration(self, tmp_path):
+        """The issue's downstream route (get_object) also self-heals: a
+        pre-registration read leaves no cached dict, so once both classes
+        are registered get_object constructs the configurable."""
+        self._make_cfg_folder(tmp_path)
+        mgr = GPConfigManager("testproject", cfg_folder=tmp_path)
+
+        # Pre-registration read through the same file degrades to a dict.
+        assert isinstance(mgr.get_config("gateway"), dict)
+
+        GPConfigManager.register_config_class(LateRegDomainConfig)
+        GPConfigManager.register_configurable_class(LateRegDomain)
+
+        obj = mgr.get_object("gateway")
+        assert isinstance(obj, LateRegDomain)
+        assert obj.host == "gateway.example.com"
+
+    def test_never_registered_rereads_disk_each_call(self, tmp_path):
+        """A class that is never registered keeps degrading to a dict without
+        raising — and without caching: disk mutations are seen immediately
+        (the one performance cost Solution A accepts)."""
+        self._make_cfg_folder(tmp_path)
+        mgr = GPConfigManager("testproject", cfg_folder=tmp_path)
+
+        first = mgr.get_config("domain")
+        assert isinstance(first, dict)
+        assert first["host"] == "example.com"
+
+        time.sleep(0.01)  # ensure mtime change on coarse-grained filesystems
+        (mgr.cfg_folder / "domain.yaml").write_text(
+            "cfg_class_name: TestLateRegDomainConfig\nhost: rotated.com\n"
+        )
+
+        second = mgr.get_config("domain")
+        assert isinstance(second, dict)
+        assert second["host"] == "rotated.com"

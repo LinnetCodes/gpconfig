@@ -592,6 +592,11 @@ class GPConfigManager:
             - GPConfigFolder if path points to a folder (and no config_cls, or no file exists)
             - GPConfig instance if path points to a config file
             - Config value if path points to a specific key
+            - Raw dict if no config class applies (no config_cls given and no
+              usable cfg_class_name in the file). A file whose declared
+              cfg_class_name is not registered yet yields a dict that is
+              deliberately NOT cached; the next read after registration
+              promotes it to a GPConfig instance.
 
         Raises:
             ConfigNotFoundError: If the path doesn't exist
